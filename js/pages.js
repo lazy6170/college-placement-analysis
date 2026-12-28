@@ -163,7 +163,7 @@ export function branchesPage(ctx) {
     <section><h2>Compare branches</h2>${compareTool(db, set, "branches", periodOf(ctx))}</section>
     <section>${table({ id: "spread", title: `Package spread, ${when}`, note: "A quarter of students got less than the lower quarter figure, and a quarter got more than the upper one.", rows, sort: { key: "median", dir: "desc" },
       columns: [{ key: "name", label: "Branch", value: (r) => r.name, show: (r) => branchLink(r.code, r.name) }, ...spread.map(([key, label, unit]) => ({ key, label, unit, value: (r) => (r.placed === null ? null : r[key]) }))] })}</section>
-    <section>${table({ id: "records", title: "Every branch and year", note: "All records that match the filters.", rows: records, sort: { key: "year", dir: "desc" }, pageSize: 10,
+    <section>${table({ id: "records", title: "Every branch and year", note: "Lists every year, whichever year is picked above.", rows: records, sort: { key: "year", dir: "desc" }, pageSize: 10,
       columns: [{ key: "name", label: "Branch", value: (r) => r.name, show: (r) => branchLink(r.branch_code, r.name) }, { key: "year", label: "Year", value: (r) => r.academic_year }, many && { key: "college", label: "College", value: (r) => r.college_name, show: collegeLink }, ...cols, { key: "status", label: "Data", value: (r) => r.statusText }].filter(Boolean) })}</section>`;
 }
 
