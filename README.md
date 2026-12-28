@@ -31,6 +31,23 @@ js/app.js            Start-up, page addresses and the filter panel
 assets/              Chart.js 4.4.3 (MIT) and the Geist font (SIL OFL 1.1)
 ```
 
+## How the backend works
+
+| Part | What it does |
+| --- | --- |
+| Python + Flask (`server.py`) | Receives requests from the browser and sends back pages and data |
+| SQLite | The database that holds the placement records |
+| `data/data.json` | The original data, loaded into SQLite each time the server starts |
+| Gunicorn | Runs the Flask app on Render |
+| Render | Hosts the site online |
+
+1. The browser asks for the page, and Flask sends the HTML, CSS and JavaScript.
+2. The JavaScript asks for the data at `/api/dashboard`.
+3. Flask reads the records from SQLite and returns them as JSON.
+4. The JavaScript works out the figures and draws the charts and tables. Filters then run in the browser without contacting the server again.
+
+The site is read-only. The database is rebuilt from `data/data.json` on every restart, so permanent changes are made in that file.
+
 ## Run it on your computer
 
 ```bash
