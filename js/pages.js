@@ -1,34 +1,27 @@
 /* The four sections and their detail pages. Each function returns the HTML for <main>. */
 import { METRICS, slice, summarise, byYear, byBranch, byCompany, yearsIn, collegesIn, isOngoing, status, hiresOf, applyFilters } from "./stats.js";
-import { html, href, chart, table, figures, yearSection, compareTool, metricColumns, options, plain, full, value, rateLabel } from "./components.js";
+import { html, href, chart, table, figures, yearSection, compareTool, metricColumns, plain, full, value, rateLabel } from "./components.js";
 
 /* ---------- shared ---------- */
 const newestFinished = (db, years) => [...years].reverse().find((y) => !isOngoing(db, y)) || years[years.length - 1];
 
-/** The year shown in single-year figures: the reader's choice, or the latest finished year. */
+/** The year picked in the filter panel, or the latest finished year. */
 export function periodOf({ db, set, period }) {
   const years = yearsIn(db, set);
-  return period === "all" || years.includes(period) ? period : newestFinished(db, years);
+  return years.includes(period) ? period : newestFinished(db, years);
 }
-const atPeriod = (ctx, set = ctx.set) => (periodOf(ctx) === "all" ? set : slice(set, { year: periodOf(ctx) }));
+const atPeriod = (ctx, set = ctx.set) => (slice(set, { year: periodOf(ctx) }));
 
-function heading(ctx, title, text, { back, period = true } = {}) {
-  const { db, set } = ctx;
-  const years = yearsIn(db, set);
+function heading(ctx, title, text, { back } = {}) {
   return html`${back && html`<nav class="crumb" aria-label="Breadcrumb"><a href="${href(back[0])}">${back[1]}</a></nav>`}
   <header class="page-head"><div><h1 tabindex="-1">${title}</h1>${text && html`<p>${text}</p>`}</div>
-    ${period && years.length > 1 && html`<label class="period">Year shown<select id="period">${options([...years.map((y) => [y, isOngoing(db, y) ? `${y} (ongoing)` : y]), ["all", "All years combined"]], periodOf(ctx))}</select></label>`}
   </header>`;
 }
 
 function headline(ctx, set) {
   const period = periodOf(ctx);
   const part = atPeriod(ctx, set);
-  // Use every year, not only the filtered ones, so the previous year can be found.
-  const widened = applyFilters(ctx.db, { ...ctx.filters, year: [] });
-  const keep = new Set(set.cohorts.map((c) => `${c.college_id}|${c.branch_code}`));
-  const history = slice({ ...widened, cohorts: widened.cohorts.filter((c) => keep.has(`${c.college_id}|${c.branch_code}`)) }, {});
-  const change = period === "all" ? {} : byYear(ctx.db, history).find((r) => r.year === period)?.change;
+  const change = byYear(ctx.db, set).find((r) => r.year === period)?.change;
   return html`<section aria-label="Main figures">${figures(part, summarise(part), change)}${gapNote(ctx, part)}</section>`;
 }
 
@@ -71,14 +64,14 @@ function histogram(db, set, id) {
 }
 
 export const emptyPage = (title, text) => html`<header class="page-head"><div><h1 tabindex="-1">${title}</h1><p>${text}</p></div></header>
-  <button type="button" class="btn btn-main" data-clear-all>Clear all filters</button>`;
+  <button type="button" class="btn btn-main" data-reset>Reset filters</button>`;
 
 /* ---------- overview ---------- */
 export function overview(ctx) {
   const { db, set } = ctx;
   const part = atPeriod(ctx);
   const period = periodOf(ctx);
-  const when = period === "all" ? "all years" : period;
+  const when = period;
   const branches = byBranch(db, part);
   const top = (rows, k) => rows.filter((r) => r[k] !== null).sort((a, b) => b[k] - a[k])[0];
   const byAverage = top(branches, "average");
@@ -127,7 +120,7 @@ export function collegesPage(ctx) {
   return html`${heading(ctx, "Colleges", "Open a college to see its full placement record.")}
     ${db.colleges.length === 1 && html`<p class="notice">The data holds one college so far, with no location or category recorded. College-against-college comparison appears here once a second college is added.</p>`}
     <section>${table({
-      id: "colleges", title: "All colleges", rows: collegeRows(ctx, part, colleges), sort: { key: "name", dir: "asc" }, search: several && "Search colleges", searchText: (r) => `${r.college_name} ${r.location || ""} ${r.category || ""}`, pageSize: 15,
+      id: "colleges", title: "All colleges", rows: collegeRows(ctx, part, colleges), sort: { key: "name", dir: "asc" }, pageSize: 15,
       columns: [{ key: "name", label: "College", value: (r) => r.college_name, show: collegeLink }, { key: "location", label: "Location", value: (r) => r.location },
         ...metricColumns(["pct", "placed", "eligible", "highest", "average", "median", "visited"]), { key: "years", label: "Years on record", value: (r) => (r.years.length > 1 ? `${r.years[0]} to ${r.years[r.years.length - 1]}` : r.years[0]) }],
     })}</section>
@@ -143,7 +136,7 @@ export function collegePage(ctx) {
   const inner = { ...ctx, set };
   const part = atPeriod(inner);
   const rows = byBranch(db, part);
-  const when = periodOf(inner) === "all" ? "all years" : periodOf(inner);
+  const when = periodOf(inner);
   const notes = db.notes.filter((n) => n.college_id === ctx.id && n.severity !== "Methodology Rule" && set.cohorts.some((c) => n.scope.includes(c.academic_year)));
   return html`${heading(inner, college.college_name, null, { back: ["colleges", "Colleges"] })}
     <dl class="details"><div><dt>Location</dt><dd>${college.location || "Not recorded"}</dd></div><div><dt>Category</dt><dd>${college.category || "Not recorded"}</dd></div>
@@ -160,7 +153,7 @@ export function branchesPage(ctx) {
   const { db, set } = ctx;
   const part = atPeriod(ctx);
   const rows = byBranch(db, part);
-  const when = periodOf(ctx) === "all" ? "all years" : periodOf(ctx);
+  const when = periodOf(ctx);
   const many = db.colleges.length > 1;
   const records = set.cohorts.map((c) => ({ ...c, name: db.branchByCode.get(c.branch_code).name, ...summarise(slice(set, { college: c.college_id, branch: c.branch_code, year: c.academic_year })), statusText: status(db, slice(set, { college: c.college_id, branch: c.branch_code, year: c.academic_year })) }));
   const cols = metricColumns(["pct", "placed", "eligible", "highest", "average", "median", "visited"]);
@@ -170,7 +163,7 @@ export function branchesPage(ctx) {
     <section><h2>Compare branches</h2>${compareTool(db, set, "branches", periodOf(ctx))}</section>
     <section>${table({ id: "spread", title: `Package spread, ${when}`, note: "A quarter of students got less than the lower quarter figure, and a quarter got more than the upper one.", rows, sort: { key: "median", dir: "desc" },
       columns: [{ key: "name", label: "Branch", value: (r) => r.name, show: (r) => branchLink(r.code, r.name) }, ...spread.map(([key, label, unit]) => ({ key, label, unit, value: (r) => (r.placed === null ? null : r[key]) }))] })}</section>
-    <section>${table({ id: "records", title: "Every branch and year", note: "All records that match the filters.", rows: records, sort: { key: "year", dir: "desc" }, search: "Search records", searchText: (r) => `${r.name} ${r.branch_code} ${r.academic_year} ${r.college_name} ${r.statusText}`, pageSize: 10,
+    <section>${table({ id: "records", title: "Every branch and year", note: "All records that match the filters.", rows: records, sort: { key: "year", dir: "desc" }, pageSize: 10,
       columns: [{ key: "name", label: "Branch", value: (r) => r.name, show: (r) => branchLink(r.branch_code, r.name) }, { key: "year", label: "Year", value: (r) => r.academic_year }, many && { key: "college", label: "College", value: (r) => r.college_name, show: collegeLink }, ...cols, { key: "status", label: "Data", value: (r) => r.statusText }].filter(Boolean) })}</section>`;
 }
 
@@ -181,7 +174,7 @@ export function branchPage(ctx) {
   if (!set.cohorts.length) return emptyPage(branch.name, "The current filters leave no records for this branch.");
   const inner = { ...ctx, set };
   const part = atPeriod(inner);
-  const when = periodOf(inner) === "all" ? "all years" : periodOf(inner);
+  const when = periodOf(inner);
   const colleges = collegesIn(db, set);
   return html`${heading(inner, branch.name, `Placement record for ${branch.code}. Showing ${when}.`, { back: ["branches", "Branches"] })}
     ${headline(inner, set)}
@@ -196,7 +189,7 @@ export function branchPage(ctx) {
 const topBy = (rows, key, n = 8) => rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, n);
 
 function companyTable(db, set, id) {
-  return table({ id, title: "Company list", rows: byCompany(db, set), sort: { key: "hires", dir: "desc" }, search: "Search companies", searchText: (r) => `${r.name} ${r.sector} ${r.branches.join(" ")} ${r.years.join(" ")}`, pageSize: 10,
+  return table({ id, title: "Company list", rows: byCompany(db, set), sort: { key: "hires", dir: "desc" }, pageSize: 10,
     columns: [{ key: "name", label: "Company", value: (r) => r.name, show: (r) => companyLink(r.name) }, { key: "sector", label: "Sector", value: (r) => r.sector }, { key: "hires", label: "Students hired", unit: "num", value: (r) => r.hires }, { key: "highest", label: "Highest package (LPA)", unit: "lpa", value: (r) => r.highest },
       { key: "branches", label: "Branches hired from", value: (r) => r.branches.join(", ") || "None" }, { key: "years", label: "Years visited", value: (r) => r.years.join(", ") }, db.colleges.length > 1 && { key: "colleges", label: "Colleges", unit: "num", value: (r) => r.colleges }].filter(Boolean) });
 }
@@ -204,7 +197,7 @@ function companyTable(db, set, id) {
 export function companiesPage(ctx) {
   const { db, set } = ctx;
   const part = atPeriod(ctx);
-  const when = periodOf(ctx) === "all" ? "all years" : periodOf(ctx);
+  const when = periodOf(ctx);
   const rows = byCompany(db, part);
   const hirers = topBy(rows, "hires");
   const payers = topBy(rows, "highest");
@@ -224,16 +217,15 @@ export function companiesPage(ctx) {
 
 export function companyPage(ctx) {
   const { db, filters } = ctx;
-  const only = !filters.company.length || filters.company.includes(ctx.id);
   const set = applyFilters(db, { ...filters, company: [ctx.id] });
-  if (!only || !set.drives.length) return emptyPage(ctx.id, "The current filters leave no records for this company.");
+  if (!set.drives.length) return emptyPage(ctx.id, "The current filters leave no records for this company.");
   const row = byCompany(db, set)[0];
   const years = yearsIn(db, set);
   const yearHires = years.map((y) => { const p = slice(set, { year: y }); return p.drives.length ? byCompany(db, p)[0].hires : null; });
   const s = summarise(set);
   const branchHires = db.branches.map((b) => [b.code, set.placements.filter((p) => p.branch_code === b.code).length]).filter(([, n]) => n);
   const many = db.colleges.length > 1;
-  return html`${heading({ ...ctx, set }, ctx.id, `${row.sector}. Visited in ${row.years.join(", ")}.`, { back: ["companies", "Companies"], period: false })}
+  return html`${heading({ ...ctx, set }, ctx.id, `${row.sector}. Visited in ${row.years.join(", ")}.`, { back: ["companies", "Companies"] })}
     <dl class="details"><div><dt>Students hired</dt><dd>${value(row.hires, "num")}</dd></div><div><dt>Highest package</dt><dd>${full(row.highest, "lpa")}</dd></div><div><dt>Average package</dt><dd>${full(s.average, "lpa")}</dd></div><div><dt>Branches hired from</dt><dd>${row.branches.length ? row.branches.map((b, i) => html`${i > 0 && ", "}${branchLink(b, b)}`) : "None"}</dd></div></dl>
     <section class="grid">
       ${chart({ id: "one-years", kind: "bar", title: "Students hired by year", missing: "No visit or hiring figure recorded", axis: "Year", labels: years, unit: "num", series: [{ name: "Students hired", data: yearHires }] })}

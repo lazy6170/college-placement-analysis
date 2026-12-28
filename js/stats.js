@@ -13,11 +13,7 @@ export const METRICS = {
   visited: { label: "Companies visited", unit: "num" },
 };
 
-export const emptyFilters = () => ({
-  college: [], location: [], category: [], year: [], branch: [], company: [],
-  internship: false,
-  ranges: {}, // for example { average: { min: 8, max: null } }
-});
+export const emptyFilters = () => ({ college: [], branch: [], company: [] });
 
 const keyOf = (college, branch, year) => `${college}|${branch}|${year}`;
 const isMissing = (cohort) => cohort.data_status.toUpperCase() === "DATA NOT AVAILABLE";
@@ -49,9 +45,6 @@ export function prepare(raw) {
     years: raw.meta.years, collegeById, branchByCode, statusByYear, cohorts, placements, drives,
     companyNames: [...new Set(drives.map((d) => d.company_name))].sort((a, b) => a.localeCompare(b)),
   };
-  // Full figures for each cohort, used by the "at least / at most" filters.
-  const all = { cohorts, placements, drives, narrowed: false };
-  db.full = new Map(cohorts.map((c) => [c.key, summarise(slice(all, { college: c.college_id, branch: c.branch_code, year: c.academic_year }))]));
   return db;
 }
 
@@ -72,27 +65,11 @@ function pick(set, cohorts) {
 }
 
 export function applyFilters(db, f) {
-  const cohorts = db.cohorts.filter((c) => {
-    const college = db.collegeById.get(c.college_id);
-    if (!accepts(f.college, c.college_id) || !accepts(f.year, c.academic_year) || !accepts(f.branch, c.branch_code)) return false;
-    if (!accepts(f.location, college.location) || !accepts(f.category, college.category)) return false;
-    return Object.entries(f.ranges).every(([metric, { min, max }]) => {
-      const value = db.full.get(c.key)[metric];
-      if (value === null) return false; // unknown figures cannot satisfy a limit
-      return (min === null || value >= min) && (max === null || value <= max);
-    });
-  });
-
+  const cohorts = db.cohorts.filter((c) => accepts(f.college, c.college_id) && accepts(f.branch, c.branch_code));
   const set = pick({ placements: db.placements, drives: db.drives, narrowed: false }, cohorts);
   if (f.company.length) {
     set.placements = set.placements.filter((p) => f.company.includes(p.company_name));
     set.drives = set.drives.filter((d) => f.company.includes(d.company_name));
-    set.narrowed = true;
-  }
-  if (f.internship) {
-    set.placements = set.placements.filter((p) => p.offer_type === "Internship+FTE");
-    const seen = new Set(set.placements.map((p) => `${p.college_id}|${p.academic_year}|${p.company_name}`));
-    set.drives = set.drives.filter((d) => seen.has(`${d.college_id}|${d.academic_year}|${d.company_name}`));
     set.narrowed = true;
   }
   return set;

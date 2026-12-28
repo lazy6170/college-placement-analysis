@@ -1,6 +1,6 @@
 # PlacementPulse: college placement analytics
 
-A website for searching and comparing college placement records from 2022-23 to 2026-27.
+A website for filtering and comparing college placement records from 2022-23 to 2026-27.
 
 Live site: https://college-placement-analysis.onrender.com
 
@@ -15,19 +15,19 @@ Live site: https://college-placement-analysis.onrender.com
 | Branches | Compare up to four branch and year selections, and sort every record |
 | Companies | See who visits, how many students they hire and what they offer |
 
-Search and the Filter button work in every section. Filters are kept in the address, so a filtered page can be shared as a link.
+The filter panel (academic year, engineering branch and company) works in every section. Filters are kept in the address, so a filtered page can be shared as a link.
 
 ## Files
 
 ```text
 server.py            Flask backend: loads the data into SQLite and serves the site and API
 data/data.json       All placement records
-index.html           Page shell: navigation, search box and filter panel
+index.html           Page shell: navigation and page areas
 styles.css           Design system (colours, spacing, components)
 js/stats.js          Every calculation
 js/components.js     Charts, tables and the compare tool
 js/pages.js          The four sections and the detail pages
-js/app.js            Start-up, page addresses, search and filters
+js/app.js            Start-up, page addresses and the filter panel
 assets/              Chart.js 4.4.3 (MIT) and the Geist font (SIL OFL 1.1)
 ```
 
@@ -60,7 +60,7 @@ Open `http://localhost:5000/`.
 - **Packages** are yearly CTC in lakhs of rupees (LPA). Undisclosed packages are left out of averages, but the student still counts as placed.
 - **Companies** are counted in three separate ways: visited, made offers, and hired students.
 - **Unknown values** show as N/A, never as zero.
-- With a company or internship filter on, the rate becomes the share of eligible students who match that filter.
+- With a company picked, the rate becomes the share of eligible students that company hired.
 
 ## Use real data or add a college
 
@@ -70,7 +70,7 @@ Edit `data/data.json`:
 2. Add rows with that `college_id` to `years_summary`, `branch_cohorts`, `companies` and `placements`. Use `null` for anything unknown.
 3. Set `is_demo` to `false` in `meta` only when every record is verified.
 
-College comparison, location and category filters appear by themselves once the data has them.
+College comparison and a college filter appear by themselves once there is a second college.
 
 ## Deploy on Render
 

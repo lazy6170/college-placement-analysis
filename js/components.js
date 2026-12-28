@@ -134,18 +134,17 @@ export function drawCharts() {
   }
 }
 
-/* ---------- tables: sort, search, pages, CSV ---------- */
+/* ---------- tables: sort, pages, CSV ---------- */
 const tables = new Map();
 
 export function table(cfg) {
   const old = tables.get(cfg.id);
-  const state = { cfg, sort: old?.sort || cfg.sort, q: old?.q || "", page: 1 };
+  const state = { cfg, sort: old?.sort || cfg.sort, page: 1 };
   tables.set(cfg.id, state);
   return html`<section class="table-block" data-table="${cfg.id}">
     <div class="table-head">
       <div><h3>${cfg.title}</h3>${cfg.note && html`<p>${cfg.note}</p>`}</div>
       <div class="table-tools">
-        ${cfg.search && html`<label class="sr-only" for="q-${cfg.id}">${cfg.search}</label><input id="q-${cfg.id}" type="search" data-table-search placeholder="${cfg.search}" value="${state.q}" autocomplete="off">`}
         <button type="button" class="btn" data-csv>Download CSV</button>
       </div>
     </div>
@@ -154,9 +153,8 @@ export function table(cfg) {
   </section>`;
 }
 
-function rowsOf({ cfg, sort, q }) {
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = cfg.rows.filter((r) => { const text = words.length ? cfg.searchText(r).toLowerCase() : ""; return words.every((w) => text.includes(w)); });
+function rowsOf({ cfg, sort }) {
+  const { rows } = cfg;
   if (!sort) return rows;
   const col = cfg.columns.find((c) => c.key === sort.key) || cfg.columns[0];
   const way = sort.dir === "asc" ? 1 : -1;
@@ -182,7 +180,7 @@ function tableBody(state) {
           const shown = c.show ? c.show(r) : c.change ? changeCell(c.value(r), c.unit) : c.unit ? value(c.value(r), c.unit) : c.value(r) ?? html`<span class="na">Not recorded</span>`;
           return i === 0 ? html`<th scope="row">${shown}</th>` : html`<td class="${c.unit ? "num" : ""}">${shown}</td>`;
         })}</tr>`)
-      : html`<tr><td colspan="${cfg.columns.length}" class="empty-inline">${state.q ? `Nothing in this table matches "${state.q}".` : "No records for this selection."}</td></tr>`}</tbody></table>`;
+      : html`<tr><td colspan="${cfg.columns.length}" class="empty-inline">No records for this selection.</td></tr>`}</tbody></table>`;
 }
 
 function pager(state) {
@@ -222,14 +220,6 @@ export function initTables(root) {
       (block.querySelector(`[data-page="${way}"]:not(:disabled)`) || block.querySelector("[data-page]:not(:disabled)"))?.focus();
     }
   });
-  root.addEventListener("input", (e) => {
-    if (!e.target.matches("[data-table-search]")) return;
-    const block = e.target.closest("[data-table]");
-    const state = tables.get(block.dataset.table);
-    state.q = e.target.value;
-    state.page = 1;
-    redraw(block, state);
-  });
 }
 
 function downloadCsv(state) {
@@ -261,7 +251,7 @@ export function figures(set, stats, change = {}) {
       <p class="lead-label">${rateLabel(set)}</p>
       <p class="lead-value">${known(stats.pct) ? plain(stats.pct, "pct") : NA}</p>
       <div class="bar" aria-hidden="true"><span style="width:${known(stats.pct) ? Math.min(100, stats.pct) : 0}%"></span></div>
-      <p>${known(stats.placed) ? `${whole.format(stats.placed)} of ${whole.format(stats.eligible)} eligible students ${set.narrowed ? "match the company or offer filter" : "placed"}` : "Student counts are not in the data for this selection."}</p>
+      <p>${known(stats.placed) ? `${whole.format(stats.placed)} of ${whole.format(stats.eligible)} eligible students ${set.narrowed ? "hired by this company" : "placed"}` : "Student counts are not in the data for this selection."}</p>
       ${known(change.pct) && html`<p>${changeText(change.pct, "pct")} from the year before</p>`}
     </div>
     <dl>${item("highest")}${item("average")}${item("median")}${item("eligible")}${item("placed")}${item("visited")}</dl>
@@ -297,7 +287,7 @@ export function compareTool(db, set, mode, period) {
   const branches = branchesIn(db, set);
   const years = yearsIn(db, set);
   const valid = (e) => colleges.some((c) => c.college_id === e.college) && (!e.branch || branches.some((b) => b.code === e.branch)) && (!e.year || years.includes(e.year));
-  const year = period === "all" ? "" : period;
+  const year = period;
   const first = colleges[0].college_id;
   const starters = mode === "colleges"
     ? colleges.length > 1 ? colleges.slice(0, 2).map((c) => ({ college: c.college_id, branch: "", year }))
