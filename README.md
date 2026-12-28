@@ -72,6 +72,27 @@ c:\Course Project 1\
 
 ## 4. Running Locally
 
+### With the backend (Flask + SQLite)
+
+```bash
+pip install -r requirements.txt
+python server.py
+```
+
+Then open `http://localhost:5000/`. `server.py` loads `data/data.json` into SQLite when it starts.
+
+| Address | What it returns |
+| --- | --- |
+| `/api/health` | Whether the server is running |
+| `/api/dashboard` | All data used by the dashboard |
+| `/api/summary?year=2025-26&branch=CE` | Placement %, packages and company counts |
+| `/api/companies?search=google` | Company drives |
+| `/api/placements?page=1&per_page=50` | Placement records, page by page |
+
+`summary`, `companies` and `placements` all accept `year`, `branch` and `company`.
+
+### Without the backend
+
 Because browsers block `fetch('data/data.json')` over `file://`, choose either option:
 
 - **Option A (Recommended for local preview with live `data.json`)**:
@@ -85,6 +106,12 @@ Because browsers block `fetch('data/data.json')` over `file://`, choose either o
 ---
 
 ## 5. Deployment Instructions
+
+### Render (with the backend)
+Create a **Web Service** from this repository with runtime **Python**:
+- Build command: `pip install -r requirements.txt`
+- Start command: `gunicorn server:app`
+- Health check path: `/api/health`
 
 ### A. GitHub Pages
 1. Push the repository to GitHub (ensure `index.html`, `styles.css`, `app.js`, and `data/data.json` are committed).
