@@ -4,9 +4,13 @@ On start-up it loads data/data.json into a SQLite database, then serves:
   /                 the dashboard page
   /api/health       is the server running?
   /api/dashboard    everything the dashboard needs
-  /api/summary      placement %, packages and counts   (?year= &branch= &company=)
-  /api/companies    company drives                     (?year= &branch= &company= &search=)
-  /api/placements   placement records, page by page    (?year= &branch= &company= &page= &per_page=)
+  /api/colleges     the colleges in the data
+  /api/search       find colleges, branches, companies and years   (?q=)
+  /api/summary      placement %, packages and counts
+  /api/companies    company drives                     (also &search=)
+  /api/placements   placement records, page by page    (also &page= &per_page=)
+
+summary, companies and placements all accept ?college= &year= &branch= &company=
 """
 import json
 import os
@@ -19,7 +23,7 @@ from flask import Flask, abort, g, jsonify, request, send_from_directory
 
 BASE = Path(__file__).resolve().parent
 DATA_FILE = BASE / "data" / "data.json"
-TABLES = ["years_summary", "branch_cohorts", "companies", "placements", "data_notes"]
+TABLES = ["colleges", "years_summary", "branch_cohorts", "companies", "placements", "data_notes"]
 LIST_COLUMNS = {"branches_targeted", "branches_offered", "branches_recruited"}
 
 app = Flask(__name__, static_folder=None)
@@ -82,14 +86,19 @@ def get_meta():
 
 # ---------------------------------------------------------------- filters
 def read_filters():
-    """Read year/branch/company from the URL. Missing or ALL means no filter."""
+    """Read college/year/branch/company from the URL. Missing or ALL means no filter."""
     meta = get_meta()
     filters = {}
-    for name in ("year", "branch", "company"):
+    for name in ("college", "year", "branch", "company"):
         value = request.args.get(name, "").strip()
         filters[name] = None if value.upper() in ("", "ALL") else value
     if filters["branch"]:
         filters["branch"] = filters["branch"].upper()
+    if filters["college"]:
+        filters["college"] = filters["college"].upper()
+        ids = [c["college_id"] for c in query("SELECT college_id FROM colleges")]
+        if filters["college"] not in ids:
+            abort(400, f"Unknown college. Use one of: {', '.join(ids)}")
     if filters["year"] and filters["year"] not in meta["years"]:
         abort(400, f"Unknown year. Use one of: {', '.join(meta['years'])}")
     codes = [b["code"] for b in meta["branches"]]
@@ -108,11 +117,13 @@ def make_where(filters, columns):
     return (" WHERE " + " AND ".join(parts) if parts else ""), params
 
 
-PLACEMENT_COLUMNS = {"year": "academic_year", "branch": "branch_code", "company": "company_name"}
+PLACEMENT_COLUMNS = {"college": "college_id", "year": "academic_year", "branch": "branch_code", "company": "company_name"}
 
 
 def find_companies(filters):
-    where, params = make_where(filters, {"year": "academic_year", "company": "company_name"})
+    where, params = make_where(
+        filters, {"college": "college_id", "year": "academic_year", "company": "company_name"}
+    )
     rows = query("SELECT * FROM companies" + where + " ORDER BY company_id", params)
     branch = filters["branch"]
     if branch:
@@ -144,6 +155,28 @@ def dashboard():
     return jsonify(result)
 
 
+@app.get("/api/colleges")
+def colleges():
+    rows = query("SELECT * FROM colleges ORDER BY college_name")
+    return jsonify(count=len(rows), colleges=rows)
+
+
+@app.get("/api/search")
+def search():
+    text = request.args.get("q", "").strip().lower()
+    if not text:
+        abort(400, "Add a search term, for example /api/search?q=google")
+    meta = get_meta()
+    names = [r["company_name"] for r in query("SELECT DISTINCT company_name FROM companies ORDER BY company_name")]
+    return jsonify(
+        query=text,
+        colleges=[c for c in query("SELECT * FROM colleges") if text in c["college_name"].lower()],
+        branches=[b for b in meta["branches"] if text in b["name"].lower() or text in b["code"].lower()],
+        companies=[n for n in names if text in n.lower()],
+        years=[y for y in meta["years"] if text in y],
+    )
+
+
 @app.get("/api/summary")
 def summary():
     filters = read_filters()
@@ -151,7 +184,9 @@ def summary():
     packages_all = [r["package_lpa"] for r in query("SELECT package_lpa FROM placements" + where, params)]
     packages = [p for p in packages_all if p is not None]
 
-    where, params = make_where(filters, {"year": "academic_year", "branch": "branch_code"})
+    where, params = make_where(
+        filters, {"college": "college_id", "year": "academic_year", "branch": "branch_code"}
+    )
     cohorts = query("SELECT * FROM branch_cohorts" + where, params)
     known = [c for c in cohorts if c["data_status"].upper() != "DATA NOT AVAILABLE"]
     # Missing cohorts are reported as null, never guessed.
@@ -225,6 +260,21 @@ def show_error(error):
 @app.get("/")
 def home():
     return send_from_directory(BASE, "index.html")
+
+
+@app.get("/styles.css")
+def styles():
+    return send_from_directory(BASE, "styles.css")
+
+
+@app.get("/js/<path:name>")
+def scripts(name):
+    return send_from_directory(BASE / "js", name)
+
+
+@app.get("/assets/<path:name>")
+def assets(name):
+    return send_from_directory(BASE / "assets", name, max_age=60 * 60 * 24 * 30)
 
 
 if __name__ == "__main__":
