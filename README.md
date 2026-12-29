@@ -5,7 +5,7 @@ A website for filtering and comparing college placement records from 2022-23 to 
 Live site: https://college-placement-analysis.onrender.com
 
 > **The data is demo data.** It covers one unnamed college ("Demo College") and is not a verified placement record. The site says so on every page while `is_demo` is `true` in `data/data.json`.
-
+#   
 ## What it does
 
 | Section | What you can do there |
